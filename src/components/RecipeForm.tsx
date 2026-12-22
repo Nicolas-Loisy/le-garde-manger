@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { uploadRecipePhoto } from "@/lib/cloudinary";
 import { createRecipe, updateRecipe } from "@/lib/recipes";
 import type { ParsedRecipe } from "@/lib/ai";
 import { RecipeAutofill } from "./RecipeAutofill";
@@ -38,8 +40,33 @@ export function RecipeForm({ existing }: { existing?: Recipe }) {
   const [servings, setServings] = useState(existing?.servings ?? 4);
   const [tags, setTags] = useState(existing?.tags.join(", ") ?? "");
   const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [photoUrls, setPhotoUrls] = useState<string[]>(existing?.photoUrls ?? []);
+  const [uploadingCount, setUploadingCount] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function handlePhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+
+    setError(null);
+    for (const file of files) {
+      setUploadingCount((n) => n + 1);
+      try {
+        const url = await uploadRecipePhoto(file);
+        setPhotoUrls((prev) => [...prev, url]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Échec de l'envoi d'une photo.");
+      } finally {
+        setUploadingCount((n) => n - 1);
+      }
+    }
+  }
+
+  function removePhoto(url: string) {
+    setPhotoUrls((prev) => prev.filter((u) => u !== url));
+  }
 
   function handleAutofill(parsed: ParsedRecipe) {
     setTitle(parsed.title);
@@ -68,7 +95,7 @@ export function RecipeForm({ existing }: { existing?: Recipe }) {
     try {
       const payload = {
         title,
-        photoUrls: existing?.photoUrls ?? [],
+        photoUrls,
         authorId: user.uid,
         authorName: authorName.trim() || user.displayName || user.email || "Anonyme",
         category,
@@ -117,6 +144,37 @@ export function RecipeForm({ existing }: { existing?: Recipe }) {
           onChange={(e) => setTitle(e.target.value)}
           className="w-full bg-transparent border-b border-cocoa/30 py-1 focus:outline-none focus:border-rust"
         />
+      </div>
+
+      <div>
+        <label className="block mb-1">Photo(s) du plat</label>
+        {photoUrls.length > 0 && (
+          <div className="flex flex-wrap gap-3 mb-2">
+            {photoUrls.map((url) => (
+              <div key={url} className="relative w-24 h-24 rounded-sm overflow-hidden">
+                <Image src={url} alt="" fill className="object-cover" />
+                <button
+                  type="button"
+                  onClick={() => removePhoto(url)}
+                  className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-paper/90 text-stamp text-xs leading-none"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <label className="btn-secondary text-sm inline-block cursor-pointer">
+          {uploadingCount > 0 ? `Envoi en cours (${uploadingCount})...` : "+ Ajouter une photo"}
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={handlePhotoSelect}
+            disabled={uploadingCount > 0}
+            className="hidden"
+          />
+        </label>
       </div>
 
       <div>
@@ -328,7 +386,11 @@ export function RecipeForm({ existing }: { existing?: Recipe }) {
 
       {error && <p className="text-stamp">{error}</p>}
 
-      <button type="submit" disabled={submitting} className="btn-primary self-start">
+      <button
+        type="submit"
+        disabled={submitting || uploadingCount > 0}
+        className="btn-primary self-start"
+      >
         {submitting ? "Enregistrement..." : existing ? "Mettre à jour" : "Ajouter la recette"}
       </button>
       </form>

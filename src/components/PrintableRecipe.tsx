@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import type { Recipe } from "@/types/recipe";
 import { DIFFICULTIES } from "@/types/recipe";
@@ -16,6 +17,16 @@ export function PrintableRecipe({ recipe }: { recipe: Recipe }) {
         </button>
       </div>
       <h1 className="text-4xl hidden print:block">{recipe.title}</h1>
+
+      {recipe.photoUrls.length > 0 && (
+        <div className="flex flex-wrap gap-3 mt-4">
+          {recipe.photoUrls.map((url, idx) => (
+            <div key={url} className="relative w-full sm:w-56 h-40 rounded-sm overflow-hidden">
+              <Image src={url} alt={`${recipe.title} ${idx + 1}`} fill className="object-cover" />
+            </div>
+          ))}
+        </div>
+      )}
 
       <p className="text-cocoa/80 mt-2">
         Par{" "}

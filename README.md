@@ -9,7 +9,7 @@ Le cahier des charges complet se trouve dans [`docs/cahier-des-charges.md`](docs
 - **Frontend :** Next.js 15 (App Router) + TypeScript + Tailwind CSS
 - **Auth :** Firebase Authentication — connexion par lien magique (email link, sans mot de passe)
 - **Base de données :** Firebase Firestore
-- **Photos de recettes :** désactivées pour l'instant (voir section [Photos](#photos-de-recettes) ci-dessous)
+- **Photos de recettes :** Cloudinary (offre gratuite, voir section [Photos](#photos-de-recettes) ci-dessous)
 - **Hébergement :** Vercel (offre gratuite)
 
 L'accès est restreint aux emails présents dans la collection Firestore `allowed_emails` (liste blanche), gérée via la console Firebase ou le script `scripts/manage-whitelist.mjs`.
@@ -56,13 +56,17 @@ Ne commitez jamais la clé de compte de service (`.gitignore` l'exclut déjà si
 
 ## Photos de recettes
 
-Firebase exige depuis fin 2024 le plan payant **Blaze** (carte bancaire requise) pour créer un bucket Cloud Storage, même si l'usage réel reste gratuit pour un petit site. Ce point a été repoussé : les recettes n'ont pour l'instant pas de photo (`photoUrls` reste vide).
+Firebase exige depuis fin 2024 le plan payant **Blaze** (carte bancaire requise) pour créer un bucket Cloud Storage. Les photos sont donc hébergées sur **Cloudinary** à la place (offre gratuite "Free" — ~25 Go de stockage/bande passante, aucune carte bancaire requise).
 
-Options pour réactiver les photos plus tard :
-- **Passer en Blaze** dans la console Firebase, puis créer le bucket Storage → décommenter `storage.rules` dans `firebase.json` et redéployer les règles ; poser une alerte de budget (1-2 €) dans Google Cloud Console pour rester tranquille (le quota gratuit inclus dans Blaze — 5 Go de stockage, 1 Go/jour — suffit largement à ce volume).
-- **Un hébergeur d'images externe** (ex. Cloudinary, gratuit sans carte bancaire) : il suffirait de réintroduire un upload dans `src/lib/` qui appelle son API et stocke l'URL renvoyée dans `photoUrls`.
+L'upload est **signé côté serveur** plutôt que via un preset "unsigned" : la clé secrète Cloudinary ne quitte jamais le serveur, et seule une personne connectée (token Firebase vérifié par la route `/api/cloudinary-sign`, même mécanisme que pour l'IA ci-dessous) peut obtenir une signature d'upload. Sans ça, n'importe qui pourrait extraire un preset public du bundle JS et uploader des fichiers à volonté dans votre compte.
 
-`storage.rules` reste dans le repo, prête à être déployée le jour où Storage est activé.
+Mise en place :
+
+1. Créez un compte gratuit sur [cloudinary.com/users/register/free](https://cloudinary.com) (aucune carte bancaire demandée).
+2. Récupérez sur le tableau de bord : **Cloud name**, **API Key**, **API Secret**.
+3. Renseignez-les dans `.env.local` (`CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`) et dans les variables d'environnement Vercel pour la production. Ces trois clés restent strictement côté serveur (pas de préfixe `NEXT_PUBLIC_`).
+
+Les photos sont rangées dans le dossier Cloudinary `recipes/`. `storage.rules` (Firebase Storage) reste dans le repo, inutilisé, au cas où vous préfériez un jour passer en Blaze à la place.
 
 ## Remplissage automatique par IA
 

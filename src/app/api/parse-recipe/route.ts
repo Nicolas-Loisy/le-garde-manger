@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isValidFirebaseIdToken } from "@/lib/server-auth";
 
 const ANTHROPIC_MODEL = "claude-haiku-4-5-20251001";
 
@@ -65,27 +66,6 @@ interface AnthropicToolUseBlock {
 
 interface AnthropicResponse {
   content: Array<{ type: string } & Partial<AnthropicToolUseBlock>>;
-}
-
-/**
- * Vérifie que le jeton Firebase Auth fourni par le client est valide, via
- * l'API publique Identity Toolkit (même clé Web que côté client — aucun
- * compte de service requis). Empêche un appel public non authentifié de
- * consommer le quota Claude.
- */
-async function isValidFirebaseIdToken(idToken: string): Promise<boolean> {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!apiKey) return false;
-
-  const res = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken }),
-    }
-  );
-  return res.ok;
 }
 
 export async function POST(request: Request) {
